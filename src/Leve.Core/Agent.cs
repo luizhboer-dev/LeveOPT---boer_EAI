@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using static Leve.Core.Hive;
 
 namespace Leve.Core;
@@ -89,7 +90,7 @@ public sealed record AgentStatus(bool InGame, string? Game, int Demoted, DateTim
 /// no meio da partida, a próxima execução desfaz o rebaixamento dos processos que ainda forem os mesmos.
 /// </summary>
 public sealed record DemotionJournalEntry(int ProcessId, long StartTimeTicks, uint OriginalPriority, bool EcoApplied,
-    uint? OriginalControlMask, uint? OriginalStateMask);
+    uint? OriginalControlMask, uint? OriginalStateMask, uint? OriginalMemoryPriority = null);
 
 public static class GameRules
 {
@@ -110,7 +111,25 @@ public static class GameRules
     private static readonly string[] NotGamePrefixes = ["unins", "setup", "vc_redist", "vcredist", "dxsetup", "dotnet", "oalinst", "ue4prereq", "uninstall", "leagueclient"];
 
     // Launchers de editora (REDprelauncher, 2K/Bethesda "...Launcher.exe") abrem antes do jogo e fecham.
-    private static readonly string[] NotGameContains = ["launcher", "crashhandler", "crashreport"];
+    private static readonly string[] NotGameContains = ["launcher", "crashhandler", "crashreport", "bootstrapper"];
+
+    // Anti-cheat em kernel (RICOCHET, Javelin, Vanguard, EAC/BattlEye competitivo): o agente nunca abre estes jogos com
+    // permissão de escrita. O ganho vem de rebaixar o que roda em volta, e isso continua valendo.
+    private static readonly Regex HandsOff = new(
+        @"^(cod|cod\d+-cod|bf6|bf2042|valorant.*|fortniteclient.*|r5apex.*|rainbowsix.*|tslgame.*|escapefromtarkov.*|faceit.*)\.exe$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    public static bool IsHandsOff(string exeName) => HandsOff.IsMatch(exeName);
+
+    /// <summary>Pasta de um jogo da Battle.net a partir da entrada em "Aplicativos instalados"; null se não for um.</summary>
+    public static string? BattleNetFolder(string? uninstallCommand, string? installLocation)
+    {
+        if (string.IsNullOrWhiteSpace(installLocation) || uninstallCommand is null
+            || !uninstallCommand.Contains("Battle.net", StringComparison.OrdinalIgnoreCase)) return null;
+        var folder = installLocation.Trim().Trim('"').Replace('/', '\\').TrimEnd('\\');
+        if (folder.Length <= 3 || FileName(folder).Equals("Battle.net", StringComparison.OrdinalIgnoreCase)) return null;
+        return folder;
+    }
 
     public static string FileName(string path) => path[(path.LastIndexOfAny(['\\', '/']) + 1)..];
 
@@ -166,10 +185,10 @@ public static class AgentCatalog
         Id = TweakId,
         Title = "Modo Jogo dinâmico (agente)",
         Area = Area.Gaming,
-        Description = "Enquanto um jogo está em primeiro plano: navegadores, launchers, sincronização e editores vão para abaixo do normal + EcoQoS; "
-                      + "o jogo sobe para acima do normal. Discord, Teams e Spotify ficam intocados (voz e música não picotam). Tudo volta quando o jogo fecha. "
+        Description = "Enquanto um jogo está em primeiro plano: navegadores, launchers, sincronização e editores vão para abaixo do normal + EcoQoS, e, se faltar RAM, o Windows tira a deles antes da do jogo; "
+                      + "o jogo sobe para acima do normal (menos os que têm anti-cheat de kernel, como Call of Duty e Battlefield, que não são tocados). Discord, Teams e Spotify ficam intocados (voz e música não picotam). Tudo volta quando o jogo fecha. "
                       + "O agente usa ~0% de CPU (só acorda em troca de janela e ao fechar o jogo) e cerca de 20 MB de RAM.",
-        Profiles = Profiles.All,
+        Profiles = Profiles.All | Profiles.Game,
         Restart = Restart.None,
         Impact = Impact.Lows,
         Strength = 2,

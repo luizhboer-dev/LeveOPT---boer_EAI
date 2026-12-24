@@ -45,7 +45,7 @@ public class StartupTests
 
         Assert.Equal(1, protectedCount);
         Assert.Equal(3, tweaks.Count);
-        Assert.Equal(Profiles.All, tweaks.Single(t => t.Title.StartsWith("Steam")).Profiles);
+        Assert.Equal(Profiles.All | Profiles.Game, tweaks.Single(t => t.Title.StartsWith("Steam")).Profiles);
         Assert.Equal(Profiles.None, tweaks.Single(t => t.Title.StartsWith("GoogleDriveFS")).Profiles);
         Assert.Equal(Profiles.None, tweaks.Single(t => t.Title.StartsWith("Ferramenta")).Profiles);
         Assert.Equal(Risk.Medium, tweaks.Single(t => t.Title.StartsWith("Ferramenta")).Risk);

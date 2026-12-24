@@ -10,7 +10,7 @@ using Leve.Windows;
 
 namespace Leve.App.ViewModels;
 
-public enum ProfileKind { Ultra, Dev, Manual }
+public enum ProfileKind { Game, Ultra, Dev, Manual }
 
 /// <summary>Ganchos do agente do Modo Jogo: sincronizar com o estado do ajuste e mostrar o status.</summary>
 public sealed record AgentHooks(Action<TweakStatus> Sync, Func<string> StatusText);
@@ -40,6 +40,7 @@ public sealed class MainViewModel : ObservableObject
     private readonly AgentHooks? _agent;
     private readonly FpsTools? _fps;
     private readonly DiagnosticTools? _diagnostics;
+    private readonly Action? _ensureRestorePoint;
     private readonly Dictionary<string, Tweak> _diagnosticFixes = new();
     private Snapshot? _displayTrial;
     private DispatcherTimer? _displayTimer;
@@ -52,6 +53,7 @@ public sealed class MainViewModel : ObservableObject
     private string _fpsLineA = "A  —";
     private string _fpsLineB = "B  —";
     private string _fpsVerdict = string.Empty;
+    private string _fpsAdvice = string.Empty;
     private string _agentText = string.Empty;
     private readonly Func<MetricsReport> _captureReport;
     private readonly BaselineStore _baselines;
@@ -78,8 +80,10 @@ public sealed class MainViewModel : ObservableObject
 
     public MainViewModel(TweakEngine engine, ISnapshotStore store, SystemFacts facts, IEnumerable<Tweak> catalog,
         DiskCleaner cleaner, Func<MetricsReport> captureReport, BaselineStore baselines, string dataDirectory,
-        IEnumerable<LogLine>? bootLog = null, AgentHooks? agent = null, FpsTools? fps = null, DiagnosticTools? diagnostics = null)
+        IEnumerable<LogLine>? bootLog = null, AgentHooks? agent = null, FpsTools? fps = null, DiagnosticTools? diagnostics = null,
+        Action? ensureRestorePoint = null)
     {
+        _ensureRestorePoint = ensureRestorePoint;
         _diagnostics = diagnostics;
         _agent = agent;
         _fps = fps;
@@ -208,29 +212,34 @@ public sealed class MainViewModel : ObservableObject
             {
                 item.IsChecked = value switch
                 {
+                    ProfileKind.Game => item.Tweak.Profiles.HasFlag(Profiles.Game),
                     ProfileKind.Ultra => item.Tweak.Profiles.HasFlag(Profiles.Ultra),
                     ProfileKind.Dev => item.Tweak.Profiles.HasFlag(Profiles.Dev),
                     _ => false,
                 };
             }
             OnPropertyChanged(nameof(ProfileLabel));
+            OnPropertyChanged(nameof(IsGame));
             OnPropertyChanged(nameof(IsUltra));
             OnPropertyChanged(nameof(IsDev));
             OnPropertyChanged(nameof(IsManual));
         }
     }
 
+    public bool IsGame { get => Profile == ProfileKind.Game; set { if (value) Profile = ProfileKind.Game; } }
     public bool IsUltra { get => Profile == ProfileKind.Ultra; set { if (value) Profile = ProfileKind.Ultra; } }
     public bool IsDev { get => Profile == ProfileKind.Dev; set { if (value) Profile = ProfileKind.Dev; } }
     public bool IsManual { get => Profile == ProfileKind.Manual; set { if (value) Profile = ProfileKind.Manual; } }
 
     public string ProfileLabel => Profile switch
     {
+        ProfileKind.Game => "Modo Gaming",
         ProfileKind.Ultra => "Game Ultra",
         ProfileKind.Dev => "Gamer + Dev",
         _ => "Manual",
     };
 
+    public int GameCount => Items.Count(i => i.Tweak.Profiles.HasFlag(Profiles.Game));
     public int UltraCount => Items.Count(i => i.Tweak.Profiles.HasFlag(Profiles.Ultra));
     public int DevCount => Items.Count(i => i.Tweak.Profiles.HasFlag(Profiles.Dev));
     public int CheckedCount => Items.Count(i => i.IsChecked);
@@ -294,6 +303,7 @@ public sealed class MainViewModel : ObservableObject
     public string FpsLineA { get => _fpsLineA; private set => Set(ref _fpsLineA, value); }
     public string FpsLineB { get => _fpsLineB; private set => Set(ref _fpsLineB, value); }
     public string FpsVerdict { get => _fpsVerdict; private set => Set(ref _fpsVerdict, value); }
+    public string FpsAdvice { get => _fpsAdvice; private set => Set(ref _fpsAdvice, value); }
     public RelayCommand CaptureACommand { get; }
     public RelayCommand CaptureBCommand { get; }
     public RelayCommand OpenPresentMonPageCommand { get; }
@@ -516,6 +526,8 @@ public sealed class MainViewModel : ObservableObject
                 var fix = Diagnostics.RefreshTweak(display);
                 _diagnosticFixes[fix.Id] = fix;
             }
+            foreach (var fix in (input.Registry ?? []).Select(f => f.Fix).Append(Diagnostics.BalancedPlanTweak))
+                _diagnosticFixes[fix.Id] = fix;
 
             DiagnosticItems.Clear();
             foreach (var item in Diagnostics.Build(input)) DiagnosticItems.Add(new DiagnosticItemVm(item));
@@ -536,6 +548,12 @@ public sealed class MainViewModel : ObservableObject
     private async Task FixDiagnosticAsync(DiagnosticItemVm item)
     {
         if (IsBusy || ShowKeepDisplay || item.Item.FixTweakId is not { } id || !_diagnosticFixes.TryGetValue(id, out var tweak)) return;
+        if (!tweak.Actions.OfType<SetValue>().All(a => a.Target.Type == TargetType.Display))
+        {
+            await FixWithoutTrialAsync(tweak);
+            return;
+        }
+
         IsBusy = true;
         var trialStarted = false;
         try
@@ -573,6 +591,33 @@ public sealed class MainViewModel : ObservableObject
         {
             if (!trialStarted) IsBusy = false;
         }
+    }
+
+    /// <summary>Correção que não mexe no monitor (Registro, plano de energia): mesmo motor, com snapshot, sem teste de 15 s.</summary>
+    private async Task FixWithoutTrialAsync(Tweak tweak)
+    {
+        IsBusy = true;
+        try
+        {
+            var progress = new Progress<LogLine>(AddLog);
+            var plan = await Task.Run(() => _engine.BuildPlan([tweak]));
+            var snapshot = await Task.Run(() => _engine.Apply(plan, tweak.Title, progress));
+            AddLog(snapshot is null
+                ? LogLine.Info("nada a mudar: já está no padrão")
+                : LogLine.Info($"snapshot #{snapshot.Id:D4} gravado · desfazer em > snapshots"
+                               + (tweak.Restart == Restart.Reboot ? " · reinicie o PC para valer" : string.Empty)));
+        }
+        catch (Exception ex)
+        {
+            AddLog(LogLine.Error($"falha ao corrigir: {ex.Message}"));
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+        LoadSnapshots();
+        await RefreshStatusesAsync();
+        await RunDiagnosticsAsync();
     }
 
     private void KeepDisplay()
@@ -704,13 +749,35 @@ public sealed class MainViewModel : ObservableObject
         FpsVerdict = a is not null && b is not null && string.Equals(a.Game, b.Game, StringComparison.OrdinalIgnoreCase)
             ? "→ " + FpsComparison.Compare(a.Stats, b.Stats).Text
             : string.Empty;
+        var latest = a is not null && (b is null || a.At > b.At) ? a : b;
+        FpsAdvice = latest?.Stats.Advice is { Length: > 0 } advice ? $"o que fazer ({latest.Label}): {advice}" : string.Empty;
+    }
+
+    /// <summary>
+    /// Com o Leve atrás do jogo, a barra de CPU/RAM para: listar todos os processos a cada 1,5 s gastaria CPU
+    /// durante a partida e entraria na própria medição de FPS.
+    /// </summary>
+    public void SetInForeground(bool active)
+    {
+        if (active)
+        {
+            _timer.Start();
+            SampleMetrics();
+        }
+        else
+        {
+            _timer.Stop();
+        }
     }
 
     private static string FormatCapture(CaptureRecord c)
     {
         // CPU não tem leitura sem driver de kernel (vetado); GPU vem do driver NVIDIA quando existe.
         var temps = c.Stats.GpuTempMax is { } gpu ? $" · GPU {Temp(gpu)}" : string.Empty;
-        return $"{c.Label}  {c.At.LocalDateTime:dd/MM HH:mm}  {c.Game}  {c.Stats.AvgFps:0} fps · 1% low {c.Stats.OnePercentLowFps:0}{temps}";
+        var latency = c.Stats.LatencyMs is { } ms ? $" · latência {ms:0.0} ms" : string.Empty;
+        var input = c.Stats.InputLatencyMs is { } click ? $" · mouse até a tela {click:0.0} ms" : string.Empty;
+        var limit = c.Stats.Bottleneck.Length > 0 ? $" · {c.Stats.Bottleneck}" : string.Empty;
+        return $"{c.Label}  {c.At.LocalDateTime:dd/MM HH:mm}  {c.Game}  {c.Stats.AvgFps:0} fps · 1% low {c.Stats.OnePercentLowFps:0}{latency}{input}{limit}{temps}";
     }
 
     private static string Temp(double? celsius) => celsius is { } t ? $"{t:0}°C" : "—";
@@ -850,9 +917,10 @@ public sealed class MainViewModel : ObservableObject
 
     public void CycleProfile() => Profile = Profile switch
     {
+        ProfileKind.Game => ProfileKind.Ultra,
         ProfileKind.Ultra => ProfileKind.Dev,
         ProfileKind.Dev => ProfileKind.Manual,
-        _ => ProfileKind.Ultra,
+        _ => ProfileKind.Game,
     };
 
     public void ShowHelp()
@@ -909,15 +977,15 @@ public sealed class MainViewModel : ObservableObject
         ConfirmBody = Summarize(plan);
         ConfirmFooter = plan.Changes.Count == 0
             ? "nada a fazer: tudo já está aplicado"
-            : $"snapshot #{_store.NextId():D4} é gravado antes da primeira mudança · u desfaz o lote inteiro";
+            : $"antes da primeira mudança: ponto de restauração do Windows e snapshot #{_store.NextId():D4} · u desfaz o lote inteiro";
         return true;
     }
 
     private void SetChecks(bool visibleOnly, bool value)
     {
         var targets = visibleOnly ? ItemsView.Cast<TweakItemVm>() : Items;
-        // "Marcar todos" nunca liga um opt-in de segurança; desmarcar vale para todos.
-        foreach (var item in targets.Where(i => !value || !i.Tweak.OptIn).ToList()) item.IsChecked = value;
+        // "Marcar todos" nunca liga um opt-in de segurança nem um ajuste manual (teste A/B); desmarcar vale para todos.
+        foreach (var item in targets.Where(i => !value || (!i.Tweak.OptIn && i.Tweak.Profiles != Profiles.None)).ToList()) item.IsChecked = value;
     }
 
     // ── Aplicar ──────────────────────────────────────────────────────────────
@@ -1024,6 +1092,7 @@ public sealed class MainViewModel : ObservableObject
         {
             var progress = new Progress<LogLine>(AddLog);
             var label = ProfileLabel;
+            await EnsureRestorePointAsync();
             var snapshot = await Task.Run(() => _engine.Apply(plan, label, progress));
             await Task.Yield(); // deixa o log de progresso escoar antes do resumo
 
@@ -1052,6 +1121,25 @@ public sealed class MainViewModel : ObservableObject
             IsBusy = false;
             LoadSnapshots();
             await RefreshStatusesAsync();
+        }
+    }
+
+    /// <summary>
+    /// O snapshot do Leve depende do Windows abrir; o ponto de restauração funciona também pela tela de recuperação.
+    /// Sem ele o Leve avisa e continua, porque o snapshot próprio é sempre gravado.
+    /// </summary>
+    private async Task EnsureRestorePointAsync()
+    {
+        if (_ensureRestorePoint is null) return;
+        AddLog(LogLine.Info("criando o ponto de restauração do Windows (até 2 min)…"));
+        try
+        {
+            await Task.Run(_ensureRestorePoint);
+            AddLog(LogLine.Ok("ponto de restauração das últimas 24 h confirmado"));
+        }
+        catch (Exception ex)
+        {
+            AddLog(LogLine.Warn($"sem ponto de restauração ({ex.Message}). Para ligar: Iniciar > \"Criar ponto de restauração\" > Configurar. O snapshot do Leve continua valendo."));
         }
     }
 

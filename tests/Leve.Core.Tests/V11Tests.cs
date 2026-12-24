@@ -56,7 +56,7 @@ public class AgentTweakTests
         var tweak = AgentCatalog.Create(@"C:\dev\leve-next\publish\Leve.Agent.exe");
 
         Assert.Equal(AgentCatalog.TweakId, tweak.Id);
-        Assert.Equal(Profiles.All, tweak.Profiles);
+        Assert.Equal(Profiles.All | Profiles.Game, tweak.Profiles);
         Assert.False(tweak.OptIn);
         var action = Assert.IsType<SetValue>(Assert.Single(tweak.Actions));
         Assert.Equal(Target.Reg(Hive.HKCU, AgentCatalog.RunKey, AgentCatalog.RunValueName), action.Target);

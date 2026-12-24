@@ -123,5 +123,26 @@ internal static class AgentNative
         StateMask = eco ? PROCESS_POWER_THROTTLING_EXECUTION_SPEED : 0,
     };
 
+    // ── Prioridade de memória: quem perde páginas primeiro quando falta RAM ──
+    public const int ProcessMemoryPriority = 0;
+    public const uint MEMORY_PRIORITY_LOW = 2; // o normal é 5
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetProcessInformation(SafeProcessHandle process, int informationClass, ref uint information, uint size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetProcessInformation(SafeProcessHandle process, int informationClass, ref uint information, uint size);
+
+    public static uint? GetMemoryPriority(SafeProcessHandle process)
+    {
+        uint value = 0;
+        return GetProcessInformation(process, ProcessMemoryPriority, ref value, sizeof(uint)) ? value : null;
+    }
+
+    public static bool SetMemoryPriority(SafeProcessHandle process, uint value) =>
+        SetProcessInformation(process, ProcessMemoryPriority, ref value, sizeof(uint));
+
     public static uint ThrottlingSize => (uint)Marshal.SizeOf<PROCESS_POWER_THROTTLING_STATE>();
 }

@@ -6,6 +6,11 @@
     <RootNamespace>Leve.Windows</RootNamespace>
   </PropertyGroup>
 
+  <!-- Só para ler o log de eventos do Windows (System.Diagnostics.EventLog); o app já usa este runtime. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Leve.Core\Leve.Core.csproj" />
   </ItemGroup>

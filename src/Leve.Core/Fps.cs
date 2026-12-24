@@ -13,6 +13,55 @@ public sealed record FrameStats(
     double? GpuTempMax,
     double? CpuTempMax)
 {
+    /// <summary>Do início do quadro até ele aparecer na tela, em média (ms). Null se o PresentMon não informou.</summary>
+    public double? LatencyMs { get; init; }
+
+    /// <summary>Latência média por trecho da captura, para medir o ruído.</summary>
+    public IReadOnlyList<double>? SegmentLatency { get; init; }
+
+    /// <summary>Do toque no mouse/teclado até a tela, em média (ms), quando houve entradas suficientes.</summary>
+    public double? InputLatencyMs { get; init; }
+
+    /// <summary>Parte do tempo em que a placa de vídeo esteve ocupada (0 a 1).</summary>
+    public double? GpuBusyShare { get; init; }
+
+    /// <summary>O que segura o FPS nesta captura.</summary>
+    public string Bottleneck => GpuBusyShare switch
+    {
+        null => string.Empty,
+        >= 0.93 => "limite: placa de vídeo",
+        >= 0.85 => "CPU e GPU equilibradas",
+        _ => "limite: CPU, RAM ou um teto de FPS",
+    };
+
+    /// <summary>O que fazer com o resultado. Vazio quando o PresentMon não informou o uso da placa de vídeo.</summary>
+    public string Advice => GpuBusyShare switch
+    {
+        null => string.Empty,
+        >= 0.93 => "a placa de vídeo está no máximo: a fila de quadros enche e a latência sobe. Ligue Reflex/Anti-Lag no jogo ou limite o FPS um pouco abaixo desta média; para mais FPS, baixe os gráficos ou use FSR/DLSS.",
+        >= 0.85 => "CPU e placa de vídeo estão perto do limite juntas: bom ponto. Para mais FPS, seria preciso aliviar as duas.",
+        _ => "a placa de vídeo está sobrando: baixar os gráficos quase não muda o FPS. Se não há limite de FPS ligado, quem segura é a CPU ou a RAM; veja > diagnóstico.",
+    };
+
+    public static FrameStats? Compute(PresentMonData data)
+    {
+        const int minimumInputs = 30;
+        const int segments = 6;
+        if (Compute(data.FrameTimes, data.GpuTemps, data.CpuTemps, segments) is not { } stats) return null;
+
+        var latency = data.DisplayLatencies.Where(l => l is > 0 and < 1000).ToList();
+        var hasLatency = latency.Count >= segments * 10;
+        var input = data.InputLatencies.Where(l => l is > 0 and < 1000).ToList();
+        var frameTotal = data.FrameTimes.Sum();
+        return stats with
+        {
+            LatencyMs = hasLatency ? latency.Average() : null,
+            SegmentLatency = hasLatency ? latency.Chunk((latency.Count + segments - 1) / segments).Select(c => c.Average()).ToList() : null,
+            InputLatencyMs = input.Count >= minimumInputs ? input.Average() : null,
+            GpuBusyShare = data.GpuBusy.Count > 0 && frameTotal > 0 ? Math.Clamp(data.GpuBusy.Sum() / frameTotal, 0, 1) : null,
+        };
+    }
+
     public static FrameStats? Compute(IReadOnlyList<double> frameTimesMs, IReadOnlyList<double>? gpuTemps = null,
         IReadOnlyList<double>? cpuTemps = null, int segments = 6)
     {
@@ -50,6 +99,7 @@ public static class FpsComparison
     /// <summary>
     /// B (com otimização) contra A (sem). Só declara melhora/piora se a diferença passar de 3% E do ruído medido
     /// (variação entre os trechos de cada captura). O 1% low não pode cair junto.
+    /// Latência conta igual: se ela sobe mais que 5%, 0,5 ms e o ruído, o resultado é "piorou" mesmo com FPS maior.
     /// </summary>
     public static (FpsVerdict Verdict, string Text) Compare(FrameStats a, FrameStats b)
     {
@@ -58,9 +108,12 @@ public static class FpsComparison
         var noise = 2 * Math.Sqrt(Variance(a.SegmentFps) / a.SegmentFps.Count + Variance(b.SegmentFps) / b.SegmentFps.Count) / a.AvgFps;
         var threshold = Math.Max(0.03, noise);
 
+        var deltaLatency = a.LatencyMs is { } la && b.LatencyMs is { } lb ? lb - la : (double?)null;
+        var latencyNoise = Math.Max(0.5, Math.Max(0.05 * (a.LatencyMs ?? 0), 2 * StandardError(a.SegmentLatency, b.SegmentLatency)));
+
         var verdict =
-            deltaAvg > threshold && deltaLow > -threshold ? FpsVerdict.Better :
-            deltaAvg < -threshold || deltaLow < -threshold ? FpsVerdict.Worse :
+            deltaLatency > latencyNoise || deltaAvg < -threshold || deltaLow < -threshold ? FpsVerdict.Worse :
+            deltaAvg > threshold || deltaLatency < -latencyNoise ? FpsVerdict.Better :
             FpsVerdict.Inconclusive;
 
         var text = verdict switch
@@ -69,8 +122,14 @@ public static class FpsComparison
             FpsVerdict.Worse => "piorou",
             _ => "inconclusivo",
         };
-        return (verdict, $"{text} · média {Signed(deltaAvg)} · 1% low {Signed(deltaLow)} · ruído ±{(threshold * 100).ToString("0.0", CultureInfo.InvariantCulture)}%");
+        var latencyText = deltaLatency is { } d
+            ? $" · latência {(d >= 0 ? "+" : "−")}{Math.Abs(d).ToString("0.0", CultureInfo.InvariantCulture)} ms"
+            : string.Empty;
+        return (verdict, $"{text} · média {Signed(deltaAvg)} · 1% low {Signed(deltaLow)}{latencyText} · ruído ±{(threshold * 100).ToString("0.0", CultureInfo.InvariantCulture)}%");
     }
+
+    private static double StandardError(IReadOnlyList<double>? a, IReadOnlyList<double>? b) =>
+        a is null || b is null ? 0 : Math.Sqrt(Variance(a) / a.Count + Variance(b) / b.Count);
 
     private static double Variance(IReadOnlyList<double> values)
     {
@@ -83,6 +142,17 @@ public static class FpsComparison
         (ratio >= 0 ? "+" : "−") + Math.Abs(ratio * 100).ToString("0.0", CultureInfo.InvariantCulture) + "%";
 }
 
+/// <summary>As colunas do CSV que o Leve usa. Cada lista só tem os quadros em que o valor existe ("NA" é pulado).</summary>
+public sealed record PresentMonData
+{
+    public List<double> FrameTimes { get; init; } = [];
+    public List<double> DisplayLatencies { get; init; } = [];
+    public List<double> InputLatencies { get; init; } = [];
+    public List<double> GpuBusy { get; init; } = [];
+    public List<double> GpuTemps { get; init; } = [];
+    public List<double> CpuTemps { get; init; } = [];
+}
+
 /// <summary>Leitura do CSV do PresentMon 1.x e 2.x (nomes de coluna variam entre versões).</summary>
 public static class PresentMonCsv
 {
@@ -90,12 +160,20 @@ public static class PresentMonCsv
     private static readonly string[] GpuTempColumns = ["GPUTemperature", "GpuTemperature"];
     private static readonly string[] CpuTempColumns = ["CPUTemperature", "CpuTemperature"];
 
+    private static readonly string[] LatencyColumns = ["DisplayLatency", "MsDisplayLatency"];
+    private static readonly string[] InputColumns = ["MsAllInputToPhotonLatency", "AllInputToPhotonLatency"];
+    private static readonly string[] GpuBusyColumns = ["MsGPUBusy", "GPUBusy", "msGPUActive"];
+
     public static (List<double> FrameTimes, List<double> GpuTemps, List<double> CpuTemps) Parse(IEnumerable<string> lines)
     {
-        var frameTimes = new List<double>();
-        var gpu = new List<double>();
-        var cpu = new List<double>();
-        int frameIndex = -1, gpuIndex = -1, cpuIndex = -1;
+        var data = Read(lines);
+        return (data.FrameTimes, data.GpuTemps, data.CpuTemps);
+    }
+
+    public static PresentMonData Read(IEnumerable<string> lines)
+    {
+        var data = new PresentMonData();
+        int frameIndex = -1, gpuIndex = -1, cpuIndex = -1, latencyIndex = -1, inputIndex = -1, busyIndex = -1;
 
         foreach (var line in lines)
         {
@@ -107,14 +185,20 @@ public static class PresentMonCsv
                 frameIndex = IndexOf(cells, FrameTimeColumns);
                 gpuIndex = IndexOf(cells, GpuTempColumns);
                 cpuIndex = IndexOf(cells, CpuTempColumns);
+                latencyIndex = IndexOf(cells, LatencyColumns);
+                inputIndex = IndexOf(cells, InputColumns);
+                busyIndex = IndexOf(cells, GpuBusyColumns);
                 continue; // linha de cabeçalho (ou lixo antes dele)
             }
 
-            if (TryCell(cells, frameIndex, out var ft)) frameTimes.Add(ft);
-            if (TryCell(cells, gpuIndex, out var g)) gpu.Add(g);
-            if (TryCell(cells, cpuIndex, out var c)) cpu.Add(c);
+            if (TryCell(cells, frameIndex, out var ft)) data.FrameTimes.Add(ft);
+            if (TryCell(cells, gpuIndex, out var g)) data.GpuTemps.Add(g);
+            if (TryCell(cells, cpuIndex, out var c)) data.CpuTemps.Add(c);
+            if (TryCell(cells, latencyIndex, out var l)) data.DisplayLatencies.Add(l);
+            if (TryCell(cells, inputIndex, out var i)) data.InputLatencies.Add(i);
+            if (TryCell(cells, busyIndex, out var b)) data.GpuBusy.Add(b);
         }
-        return (frameTimes, gpu, cpu);
+        return data;
     }
 
     private static int IndexOf(string[] header, string[] names)

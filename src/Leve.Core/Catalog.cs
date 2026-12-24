@@ -6,6 +6,7 @@ namespace Leve.Core;
 /// Catálogo fechado do M1. Cada ajuste é só dado: alvos + valores desejados.
 /// Fora daqui por decisão: limpeza de RAM/Standby List, limpador de Registro, Win32PrioritySeparation,
 /// NetworkThrottlingIndex, Timer Resolution, Defender/Windows Update desligados, Registro de driver de GPU, bcdedit.
+/// Ajuste que pode PIORAR a latência (plano Ultimate, MMCSS, MPO) existe só como teste A/B: nunca vem marcado.
 /// </summary>
 public static class Catalog
 {
@@ -17,6 +18,14 @@ public static class Catalog
     private const string DirectXPrefs = @"Software\Microsoft\DirectX\UserGpuPreferences";
 
     public static IReadOnlyList<Tweak> All { get; } = Build().Select(Annotate).ToList();
+
+    /// <summary>
+    /// Ajustes do Modo Gaming. O HAGS fica de fora porque o efeito dele muda de jogo para jogo (−2% a +5%).
+    /// </summary>
+    private static bool IsGameProfile(string id) => id is
+        "gaming.game-mode" or "gaming.game-dvr" or "gaming.gamebar-controller" or "gaming.windowed-optimizations" or
+        "gaming.vrr" or "gaming.mouse-acceleration" or "gaming.accessibility-shortcuts" or
+        "background.widgets" or "background.edge" or "background.chrome" or "background.delivery-optimization";
 
     /// <summary>
     /// Etiqueta de impacto e faixa típica por ajuste. Faixas vêm de testes públicos e dependem do gargalo
@@ -40,6 +49,8 @@ public static class Catalog
             "gaming.windowed-optimizations" => (Impact.Latency | Impact.Fps, 1, "0–5% em DX11 janela/borderless, menos latência"),
             "gaming.vrr" => (Impact.Latency, 1, "fluidez com monitor VRR"),
             "gaming.mouse-acceleration" => (Impact.Comfort, 1, "mira consistente (não muda FPS)"),
+            "gaming.accessibility-shortcuts" => (Impact.Comfort, 1, "o jogo não perde o foco ao apertar Shift várias vezes; 0% no FPS"),
+            "gaming.mmcss-10" => (Impact.Lows, 1, "sem ganho comprovado; meça A e B antes de manter"),
             "gaming.mpo-off" => (Impact.Lows, 1, "situacional: corrige flicker/stutter em multi-monitor NVIDIA"),
             "power.leve-plan" => (Impact.Fps | Impact.Lows, 2, "0–5%; mais em CPU que reduzia o clock (core parking)"),
             "power.hibernate" => (Impact.Comfort, 1, "libera GBs de disco e garante boot limpo; ≈0% no FPS"),
@@ -49,7 +60,13 @@ public static class Catalog
             _ when t.Area is Area.Services or Area.Background or Area.Apps => (Impact.Ram, 1, "menos processos e RAM ociosa; ≈0% no FPS médio"),
             _ => (Impact.None, 1, "sem estimativa"),
         };
-        return t with { Impact = a.Impact, Strength = a.Strength, Gain = a.Gain };
+        return t with
+        {
+            Impact = a.Impact,
+            Strength = a.Strength,
+            Gain = a.Gain,
+            Profiles = IsGameProfile(t.Id) ? t.Profiles | Profiles.Game : t.Profiles,
+        };
     }
 
     public static Tweak? Find(string id) => All.FirstOrDefault(t => t.Id == id);
@@ -367,7 +384,36 @@ public static class Catalog
                 Sz(HKCU, @"Control Panel\Mouse", "MouseThreshold2", "0"),
             ],
         },
+        new()
+        {
+            Id = "gaming.accessibility-shortcuts",
+            Title = "Atalhos das teclas de aderência",
+            Area = Area.Gaming,
+            Description = "Apertar Shift 5 vezes (ou segurar Shift/Num Lock) não abre mais a janela que tira você do jogo. Os recursos continuam em Configurações > Acessibilidade.",
+            Restart = Restart.Logoff,
+            Note = "se você usa Teclas de Aderência, Filtragem ou Alternância, desmarque este item: elas são desligadas",
+            Actions =
+            [
+                Sz(HKCU, @"Control Panel\Accessibility\StickyKeys", "Flags", "506"),
+                Sz(HKCU, @"Control Panel\Accessibility\Keyboard Response", "Flags", "122"),
+                Sz(HKCU, @"Control Panel\Accessibility\ToggleKeys", "Flags", "58"),
+            ],
+        },
 
+        // ── Teste A/B: nunca vêm marcados ─────────────────────────────────────────────
+        new()
+        {
+            Id = "gaming.mmcss-10",
+            Title = "Reserva de CPU do multimídia em 10% (teste A/B)",
+            Area = Area.Gaming,
+            Description = "SystemResponsiveness: quanto da CPU o Windows reserva para tarefas de baixa prioridade enquanto há áudio e vídeo (padrão 20). "
+                          + "10 é o menor valor aceito: abaixo disso o Windows volta para 20, então o \"0\" de outros otimizadores não faz nada. Não entra em perfil: meça em > fps.",
+            Risk = Risk.Medium,
+            Profiles = Profiles.None,
+            Restart = Restart.Reboot,
+            Note = "não há ganho comprovado em jogos; se a latência subir, desfaça",
+            Actions = [Dw(HKLM, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", "SystemResponsiveness", 10)],
+        },
         new()
         {
             Id = "gaming.mpo-off",
@@ -431,7 +477,7 @@ public static class Catalog
             Id = "security.hvci",
             Title = "Integridade de memória (HVCI) desligada",
             Area = Area.Security,
-            Description = "Desliga a integridade de memória do Isolamento de Núcleo. Costuma render 5 a 10% de FPS, porque o hypervisor deixa de checar cada driver carregado no kernel.",
+            Description = "Desliga a integridade de memória do Isolamento de Núcleo. Rende cerca de 5% de FPS na média e até 10% em alguns jogos quando a CPU é o limite; com a placa de vídeo no limite, quase nada. O hypervisor deixa de checar cada driver carregado no kernel.",
             Risk = Risk.High,
             Profiles = Profiles.None,
             OptIn = true,
@@ -492,9 +538,12 @@ public static class Catalog
         new()
         {
             Id = "power.leve-plan",
-            Title = "Plano de energia Leve Ultimate",
+            Title = "Plano de energia Leve Ultimate (teste A/B)",
             Area = Area.Power,
-            Description = "Clona o Ultimate Performance e, na tomada: CPU mínima 100%, sem core parking, USB e PCIe sem economia, disco nunca desliga. Os C-states continuam ligados.",
+            Profiles = Profiles.None,
+            AppliesTo = f => !f.IsDualCcdX3D,
+            Description = "Clona o Ultimate Performance e, na tomada: CPU mínima 100%, sem core parking, USB e PCIe sem economia, disco nunca desliga. Os C-states continuam ligados. "
+                          + "Não entra em perfil: em alguns PCs a latência sobe. Meça em > fps antes e depois.",
             Note = "na bateria o plano volta a economizar (CPU mínima 5%, USB/PCIe com economia)",
             Actions = [new SetValue(Target.Power(LevePlan.ActiveSchemeSetting), StateValue.Text(LevePlan.Id))],
         },

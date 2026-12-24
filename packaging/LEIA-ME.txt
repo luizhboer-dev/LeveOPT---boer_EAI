@@ -12,11 +12,14 @@ ANTES DE INSTALAR
 
 COMO USAR
 1. Abra o Leve pelo menu Iniciar (ele pede permissão de administrador; autorize com a SUA conta).
-2. O perfil "Game Ultra" já vem marcado. Clique em ⚡ GAME ULTRA, leia o resumo e aperte Enter.
+2. Para começar com o mínimo de mudanças, escolha "Modo Gaming" e aperte Enter: são só ajustes
+   de jogo de risco baixo. O perfil "Game Ultra" já vem marcado ao abrir e muda bem mais coisas
+   (apps, serviços). Leia o resumo antes de confirmar.
    - A caixa vermelha (segurança × desempenho) só entra se você marcar.
 3. Reinicie o PC.
-4. Veja o ganho em  > relatório  (antes × agora).
-5. FPS de verdade:  > fps  (precisa do PresentMon-2.x.y-x64.exe na pasta do Leve,
+4. Veja  > diagnóstico : quedas do PC, SMT, Resizable BAR, RAM e valores estranhos no Registro.
+5. Veja o ganho em  > relatório  (antes × agora).
+6. FPS e latência de verdade:  > fps  (precisa do PresentMon-2.x.y-x64.exe na pasta do Leve,
    em C:\Program Files\LeveOPT). Faça a captura A sem otimização e a B com otimização,
    no mesmo lugar do jogo.
 

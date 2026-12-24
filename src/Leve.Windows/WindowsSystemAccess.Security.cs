@@ -66,7 +66,7 @@ public sealed partial class WindowsSystemAccess
     }
 }
 
-/// <summary>Encontra as pastas onde os jogos estão instalados (Steam, Epic, Xbox/Game Pass, EA, Ubisoft, GOG, Riot).</summary>
+/// <summary>Encontra as pastas onde os jogos estão instalados (Steam, Epic, Battle.net, Xbox/Game Pass, EA, Ubisoft, GOG, Riot).</summary>
 public static class GameLibraryScanner
 {
     public static IReadOnlyList<string> Scan()
@@ -75,6 +75,7 @@ public static class GameLibraryScanner
         Try(() => AddSteam(folders));
         Try(() => AddEpic(folders));
         Try(() => AddUbisoft(folders));
+        Try(() => AddBattleNet(folders));
         Try(() => AddFixedLocations(folders));
 
         var result = new List<string>();
@@ -160,6 +161,22 @@ public static class GameLibraryScanner
         using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32);
         using var key = root.OpenSubKey(@"SOFTWARE\Ubisoft\Launcher");
         if (key?.GetValue("InstallDir") is string dir) folders.Add(Path.Combine(dir, "games"));
+    }
+
+    /// <summary>Call of Duty, Diablo, Overwatch…: cada jogo da Battle.net fica numa pasta própria, sem biblioteca-mãe.</summary>
+    private static void AddBattleNet(List<string> folders)
+    {
+        foreach (var view in new[] { RegistryView.Registry32, RegistryView.Registry64 })
+        {
+            using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+            using var uninstall = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
+            foreach (var name in uninstall?.GetSubKeyNames() ?? [])
+            {
+                using var entry = uninstall!.OpenSubKey(name);
+                if (GameRules.BattleNetFolder(entry?.GetValue("UninstallString") as string, entry?.GetValue("InstallLocation") as string) is { } folder)
+                    folders.Add(folder);
+            }
+        }
     }
 
     private static void AddFixedLocations(List<string> folders)

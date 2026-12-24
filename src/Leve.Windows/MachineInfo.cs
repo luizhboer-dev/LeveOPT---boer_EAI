@@ -68,9 +68,10 @@ public static class FactsProvider
         HasPhysicalPrinter = Safe(HasPhysicalPrinter, fallback: true),
         ChromeInstalled = Safe(() => AppPathExists("chrome.exe"), fallback: true),
         ElevatedAsOtherUser = Safe(ElevationGuard.IsElevatedAsOtherUser, fallback: false),
-        HvciConfigured = Safe(IsHvciConfigured, fallback: false),
+        HvciConfigured = Safe(IsHvciConfigured, fallback: false) || HardwareScanner.MemoryIntegrity() == true,
         DefenderActive = Safe(IsDefenderRunning, fallback: false),
         HasHybridGpu = Safe(GpuScanner.HasHybridGpu, fallback: false),
+        IsDualCcdX3D = Safe(() => CpuRules.IsDualCcdX3D(CpuScanner.Name() ?? string.Empty), fallback: false),
     };
 
     private static bool IsHvciConfigured()

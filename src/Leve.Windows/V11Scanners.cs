@@ -235,10 +235,10 @@ public static class PresentMonRunner
             }
 
             if (!File.Exists(csv)) throw new InvalidOperationException("o PresentMon não gerou dados: o jogo estava aberto e com o nome certo?");
-            var (frames, _, _) = PresentMonCsv.Parse(File.ReadLines(csv));
+            var data = PresentMonCsv.Read(File.ReadLines(csv));
             List<double> gpuTemps;
             lock (temps) gpuTemps = temps.ToList();
-            return FrameStats.Compute(frames, gpuTemps, cpuTemps: null);
+            return FrameStats.Compute(data with { GpuTemps = gpuTemps, CpuTemps = [] });
         }
         finally
         {
