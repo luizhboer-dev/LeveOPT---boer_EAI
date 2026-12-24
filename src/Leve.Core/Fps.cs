@@ -34,6 +34,15 @@ public sealed record FrameStats(
         _ => "limite: CPU, RAM ou um teto de FPS",
     };
 
+    /// <summary>O que fazer com o resultado. Vazio quando o PresentMon não informou o uso da placa de vídeo.</summary>
+    public string Advice => GpuBusyShare switch
+    {
+        null => string.Empty,
+        >= 0.93 => "a placa de vídeo está no máximo: a fila de quadros enche e a latência sobe. Ligue Reflex/Anti-Lag no jogo ou limite o FPS um pouco abaixo desta média; para mais FPS, baixe os gráficos ou use FSR/DLSS.",
+        >= 0.85 => "CPU e placa de vídeo estão perto do limite juntas: bom ponto. Para mais FPS, seria preciso aliviar as duas.",
+        _ => "a placa de vídeo está sobrando: baixar os gráficos quase não muda o FPS. Se não há limite de FPS ligado, quem segura é a CPU ou a RAM; veja > diagnóstico.",
+    };
+
     public static FrameStats? Compute(PresentMonData data)
     {
         const int minimumInputs = 30;

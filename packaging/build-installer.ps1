@@ -1,7 +1,7 @@
 ﻿# Gera o instalador do Leve: testa, publica os dois executáveis, compila o Setup (Inno Setup 6) e calcula o SHA-256.
 # Uso (na pasta leve-next):
-#   powershell -ExecutionPolicy Bypass -File packaging\build-installer.ps1 -Version 1.3.0
-param([string]$Version = "1.3.0")
+#   powershell -ExecutionPolicy Bypass -File packaging\build-installer.ps1 -Version 1.3.1
+param([string]$Version = "1.3.1")
 
 $ErrorActionPreference = "Stop"
 $packaging = $PSScriptRoot

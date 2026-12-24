@@ -21,6 +21,8 @@ public partial class MainWindow : Window
         };
 
         Loaded += (_, _) => FocusList();
+        Activated += (_, _) => (DataContext as MainViewModel)?.SetInForeground(true);
+        Deactivated += (_, _) => (DataContext as MainViewModel)?.SetInForeground(false);
 
         // Fechar no meio do teste de taxa do monitor: volta a taxa anterior antes de sair.
         Closing += async (_, e) =>

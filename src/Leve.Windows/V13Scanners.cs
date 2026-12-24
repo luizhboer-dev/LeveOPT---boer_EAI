@@ -222,6 +222,25 @@ public static class HardwareScanner
         }
     }
 
+    [DllImport("ntdll.dll")]
+    private static extern int NtQuerySystemInformation(int informationClass, uint[] information, uint length, out uint returned);
+
+    /// <summary>Integridade de memória em execução, pelo estado de integridade de código do kernel.</summary>
+    public static bool? MemoryIntegrity()
+    {
+        const int systemCodeIntegrityInformation = 103;
+        const uint hvciKernelEnabled = 0x400; // CODEINTEGRITY_OPTION_HVCI_KMCI_ENABLED
+        try
+        {
+            var info = new uint[] { 8, 0 }; // tamanho, opções
+            return NtQuerySystemInformation(systemCodeIntegrityInformation, info, 8, out _) == 0 ? (info[1] & hvciKernelEnabled) != 0 : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     public static bool? Tpm2()
     {
         const uint tpmNotFound = 0x8028400F;

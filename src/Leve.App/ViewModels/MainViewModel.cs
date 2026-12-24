@@ -53,6 +53,7 @@ public sealed class MainViewModel : ObservableObject
     private string _fpsLineA = "A  —";
     private string _fpsLineB = "B  —";
     private string _fpsVerdict = string.Empty;
+    private string _fpsAdvice = string.Empty;
     private string _agentText = string.Empty;
     private readonly Func<MetricsReport> _captureReport;
     private readonly BaselineStore _baselines;
@@ -302,6 +303,7 @@ public sealed class MainViewModel : ObservableObject
     public string FpsLineA { get => _fpsLineA; private set => Set(ref _fpsLineA, value); }
     public string FpsLineB { get => _fpsLineB; private set => Set(ref _fpsLineB, value); }
     public string FpsVerdict { get => _fpsVerdict; private set => Set(ref _fpsVerdict, value); }
+    public string FpsAdvice { get => _fpsAdvice; private set => Set(ref _fpsAdvice, value); }
     public RelayCommand CaptureACommand { get; }
     public RelayCommand CaptureBCommand { get; }
     public RelayCommand OpenPresentMonPageCommand { get; }
@@ -747,6 +749,25 @@ public sealed class MainViewModel : ObservableObject
         FpsVerdict = a is not null && b is not null && string.Equals(a.Game, b.Game, StringComparison.OrdinalIgnoreCase)
             ? "→ " + FpsComparison.Compare(a.Stats, b.Stats).Text
             : string.Empty;
+        var latest = a is not null && (b is null || a.At > b.At) ? a : b;
+        FpsAdvice = latest?.Stats.Advice is { Length: > 0 } advice ? $"o que fazer ({latest.Label}): {advice}" : string.Empty;
+    }
+
+    /// <summary>
+    /// Com o Leve atrás do jogo, a barra de CPU/RAM para: listar todos os processos a cada 1,5 s gastaria CPU
+    /// durante a partida e entraria na própria medição de FPS.
+    /// </summary>
+    public void SetInForeground(bool active)
+    {
+        if (active)
+        {
+            _timer.Start();
+            SampleMetrics();
+        }
+        else
+        {
+            _timer.Stop();
+        }
     }
 
     private static string FormatCapture(CaptureRecord c)

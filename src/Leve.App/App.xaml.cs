@@ -129,6 +129,7 @@ public partial class App : Application
                     ActivePowerScheme = WindowsSystemAccess.ActiveScheme(),
                     SecureBoot = HardwareScanner.SecureBoot(),
                     Tpm2 = HardwareScanner.Tpm2(),
+                    MemoryIntegrity = HardwareScanner.MemoryIntegrity(),
                     Registry = RegistryAudit.Scan(access),
                 };
             },

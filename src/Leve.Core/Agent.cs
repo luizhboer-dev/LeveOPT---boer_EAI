@@ -90,7 +90,7 @@ public sealed record AgentStatus(bool InGame, string? Game, int Demoted, DateTim
 /// no meio da partida, a próxima execução desfaz o rebaixamento dos processos que ainda forem os mesmos.
 /// </summary>
 public sealed record DemotionJournalEntry(int ProcessId, long StartTimeTicks, uint OriginalPriority, bool EcoApplied,
-    uint? OriginalControlMask, uint? OriginalStateMask);
+    uint? OriginalControlMask, uint? OriginalStateMask, uint? OriginalMemoryPriority = null);
 
 public static class GameRules
 {
@@ -185,7 +185,7 @@ public static class AgentCatalog
         Id = TweakId,
         Title = "Modo Jogo dinâmico (agente)",
         Area = Area.Gaming,
-        Description = "Enquanto um jogo está em primeiro plano: navegadores, launchers, sincronização e editores vão para abaixo do normal + EcoQoS; "
+        Description = "Enquanto um jogo está em primeiro plano: navegadores, launchers, sincronização e editores vão para abaixo do normal + EcoQoS, e, se faltar RAM, o Windows tira a deles antes da do jogo; "
                       + "o jogo sobe para acima do normal (menos os que têm anti-cheat de kernel, como Call of Duty e Battlefield, que não são tocados). Discord, Teams e Spotify ficam intocados (voz e música não picotam). Tudo volta quando o jogo fecha. "
                       + "O agente usa ~0% de CPU (só acorda em troca de janela e ao fechar o jogo) e cerca de 20 MB de RAM.",
         Profiles = Profiles.All | Profiles.Game,

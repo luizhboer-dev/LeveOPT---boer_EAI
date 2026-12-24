@@ -10,6 +10,14 @@ Otimizador de Windows 11 focado em jogos, por **boer_eAI**. Ele é reversível, 
 
 Otimizador de Windows 11 focado em desempenho para jogos. Tem um botão **Game Ultra**, que aplica tudo de uma vez, e um **snapshot** que permite desfazer o lote inteiro. O plano completo está em [PLANO-LEVE-1.0.md](PLANO-LEVE-1.0.md).
 
+## v1.3.1: segunda revisão de desempenho
+
+- **RAM para o jogo**: durante a partida, navegadores, launchers e sincronização recebem [prioridade de memória](https://learn.microsoft.com/windows/win32/api/processthreadsapi/ns-processthreadsapi-memory_priority_information) baixa. Se faltar RAM, o Windows tira páginas deles antes de tirar do jogo. Tudo volta quando o jogo fecha.
+- **Programas abertos no meio da partida** também são rebaixados, assim que o jogo volta ao primeiro plano. Antes, só contava o que já estava aberto no início.
+- **O Leve não gasta CPU atrás do jogo**: a barra de CPU/RAM listava todos os processos a cada 1,5 s, inclusive durante a captura de FPS. Agora ela para quando a janela perde o foco.
+- **`> fps` diz o que fazer** conforme o gargalo: placa de vídeo no máximo pede Reflex/Anti-Lag ou limite de FPS; placa sobrando aponta para CPU, RAM ou um limite ligado.
+- **`> diagnóstico` mostra se a integridade de memória está rodando** e quanto ela [costuma custar](https://www.tomshardware.com/news/windows-vbs-harms-performance-rtx-4090). Desligar continua sendo escolha sua.
+
 ## v1.3: Modo Gaming, latência e diagnóstico
 
 - **Perfil Modo Gaming**: só ajustes de jogo de risco baixo (Modo de Jogo, gravação em segundo plano, janela otimizada, VRR, mouse sem aceleração, teclas de aderência, navegador e launchers em segundo plano, USB e PCI Express sem economia, agente). Não remove apps, não para serviços e não troca o plano de energia.
@@ -34,6 +42,8 @@ Otimizador de Windows 11 focado em desempenho para jogos. Tem um botão **Game U
 | "GPU Priority" em Tasks\Games | A mesma página da Microsoft diz que o valor ainda não é usado. |
 | NetworkThrottlingIndex, Win32PrioritySeparation, Timer Resolution, fila do mouse | Sem medição conhecida que mostre ganho em jogos. |
 | Prioridade alta do jogo pelo Registro (IFEO) | Pode tirar CPU do áudio, do mouse e do anti-cheat. |
+| Driver NVMe nativo pelo Registro | A Microsoft [bloqueou o truque](https://www.techpowerup.com/347650/microsoft-removes-registry-hack-for-faster-nvme-ssds-in-windows-11) em março de 2026. |
+| Modo Xbox para ganhar FPS | [Economizou cerca de 600 MB de RAM, sem mudar o FPS](https://www.notebookcheck.net/Windows-11-Xbox-mode-uses-less-RAM-vs-stock-Windows-11-but-it-doesn-t-result-in-more-gaming-performance.1322584.0.html). Só vale com pouca RAM. |
 | Desligar Secure Boot ou TPM | Call of Duty e Battlefield 6 exigem os dois. |
 
 ## v1.2: diagnóstico e etiquetas de impacto
@@ -55,11 +65,11 @@ Otimizador de Windows 11 focado em desempenho para jogos. Tem um botão **Game U
 2. (Opcional) Coloque o `PresentMon-2.x.y-x64.exe` em `packaging\tools\` para ele entrar no instalador.
 3. Na pasta `leve-next`, rode o script abaixo. Ele testa, publica, gera o Setup e calcula o SHA-256:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File packaging\build-installer.ps1 -Version 1.3.0
+   powershell -ExecutionPolicy Bypass -File packaging\build-installer.ps1 -Version 1.3.1
    ```
 4. Saída em `packaging\out\`:
-   - `Leve-Setup-1.3.0.exe`;
-   - `Leve-Setup-1.3.0.sha256.txt`, para mandar por um canal diferente do instalador.
+   - `Leve-Setup-1.3.1.exe`;
+   - `Leve-Setup-1.3.1.sha256.txt`, para mandar por um canal diferente do instalador.
 
 **O que o instalador faz:**
 - instala em `C:\Program Files\Leve`, pasta protegida;

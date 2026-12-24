@@ -38,6 +38,9 @@ public sealed record DiagnosticInput(
     public string? ActivePowerScheme { get; init; }
     public bool? SecureBoot { get; init; }
     public bool? Tpm2 { get; init; }
+
+    /// <summary>Integridade de memória (HVCI) rodando agora, e não só configurada.</summary>
+    public bool? MemoryIntegrity { get; init; }
     public IReadOnlyList<RegistryFinding>? Registry { get; init; }
 }
 
@@ -107,6 +110,13 @@ public static class Diagnostics
         AddGpuBars(items, input.GpuBars);
         AddRam(items, input.Ram);
         AddFirmwareSecurity(items, input);
+        if (input.MemoryIntegrity == true)
+        {
+            items.Add(new DiagnosticItem("Integridade de memória ligada",
+                "protege contra drivers maliciosos e custa FPS quando a CPU é o limite: cerca de 5% na média e até 10% no pior jogo, em 1080p com RTX 4090 (Tom's Hardware, 2023); "
+                + "com a placa de vídeo no limite, quase nada. É uma troca de segurança por FPS: a opção aparece na caixa vermelha ao aplicar um perfil e nunca vem marcada.",
+                DiagnosticLevel.Info));
+        }
 
         // ── Monitores ──────────────────────────────────────────────────────────
         foreach (var d in input.Displays)
@@ -156,7 +166,7 @@ public static class Diagnostics
                 items.Add(new DiagnosticItem("Memória em canal único",
                     "só um pente: a placa-mãe roda em single channel. "
                     + (input.Cpu is { } cpu && CpuRules.IsX3D(cpu.Name)
-                        ? "No seu X3D o cache compensa quase tudo: dois pentes iguais costumam dar poucos por cento."
+                        ? "No seu X3D o cache compensa quase tudo: dois pentes iguais renderam cerca de 3% na média de 13 jogos com o 9800X3D (Tom's Hardware). O ganho maior é ter mais RAM livre."
                         : "Dois pentes iguais (dual channel) dão 10–20% em jogos limitados pela CPU."),
                     DiagnosticLevel.Info));
             }
@@ -271,7 +281,8 @@ public static class Diagnostics
         }
         var top = string.Join(", ", ram.Top.Select(p => $"{p.Name} ({p.Mb} MB)"));
         items.Add(new DiagnosticItem($"RAM livre: só {free} GB",
-            "com pouca RAM o jogo troca dados com o SSD e engasga. " + (top.Length > 0 ? $"Quem mais usa agora: {top}. Feche o que não precisar." : "Feche programas antes de jogar."),
+            "com pouca RAM o jogo troca dados com o SSD e engasga. " + (top.Length > 0 ? $"Quem mais usa agora: {top}. Feche o que não precisar." : "Feche programas antes de jogar.")
+            + " O Modo Xbox do Windows 11 (Configurações > Jogos) economizou cerca de 600 MB num teste, sem mudar o FPS.",
             DiagnosticLevel.Warn));
     }
 

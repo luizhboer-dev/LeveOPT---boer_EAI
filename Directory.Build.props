@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- Permite compilar os projetos Windows a partir de Linux/macOS. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <Version>1.3.0</Version>
+    <Version>1.3.1</Version>
     <Product>LeveOPT</Product>
     <Company>boer_eAI</Company>
     <Copyright>LeveOPT by boer_eAI</Copyright>

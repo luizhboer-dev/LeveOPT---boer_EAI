@@ -22,7 +22,7 @@ namespace Leve.Agent;
 internal sealed class GameModeAgent : IDisposable
 {
     private sealed record Demoted(SafeProcessHandle Handle, string Name, int ProcessId, long StartTicks,
-        uint OriginalPriority, bool EcoApplied, PROCESS_POWER_THROTTLING_STATE? OriginalThrottling);
+        uint OriginalPriority, bool EcoApplied, PROCESS_POWER_THROTTLING_STATE? OriginalThrottling, uint? OriginalMemoryPriority);
 
     private readonly AgentConfig _config;
     private readonly string _statusPath;
@@ -126,7 +126,11 @@ internal sealed class GameModeAgent : IDisposable
         GetWindowThreadProcessId(hwnd, out var pid);
         if (pid == 0 || pid == _lastForegroundPid) return;
         _lastForegroundPid = pid;
-        if (pid == _gamePid) return;
+        if (pid == _gamePid)
+        {
+            DemoteNewcomers(); // de volta ao jogo: algo pode ter sido aberto no meio da partida
+            return;
+        }
 
         // Sem cache: o Windows reaproveita PIDs, e ler o caminho de um processo custa microssegundos.
         var path = ImagePath(pid);
@@ -184,6 +188,17 @@ internal sealed class GameModeAgent : IDisposable
         TrimOwnMemory();
     }
 
+    /// <summary>Rebaixa o que foi aberto depois do início do jogo. Só roda quando o jogo volta ao primeiro plano.</summary>
+    private void DemoteNewcomers()
+    {
+        var before = _demoted.Count;
+        DemoteBackground(_gamePid);
+        if (_demoted.Count == before) return;
+        SaveJournal();
+        Log($"de volta ao jogo: mais {_demoted.Count - before} apps rebaixados ({string.Join(", ", _demoted.Skip(before).Select(d => d.Name).Distinct())})");
+        WriteStatus();
+    }
+
     private void DemoteBackground(uint gamePid)
     {
         foreach (var process in Process.GetProcesses())
@@ -216,7 +231,10 @@ internal sealed class GameModeAgent : IDisposable
                     var ecoState = Throttling(control: true, eco: true);
                     var eco = SetProcessInformation(handle, ProcessPowerThrottling, ref ecoState, ThrottlingSize);
 
-                    _demoted.Add(new Demoted(handle, process.ProcessName, process.Id, StartTicks(process), priority, eco, before));
+                    // Só guarda o original (e só desfaz depois) se a troca tiver funcionado.
+                    var memory = GetMemoryPriority(handle) is { } m and > MEMORY_PRIORITY_LOW && SetMemoryPriority(handle, MEMORY_PRIORITY_LOW) ? m : (uint?)null;
+
+                    _demoted.Add(new Demoted(handle, process.ProcessName, process.Id, StartTicks(process), priority, eco, before, memory));
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
                 {
@@ -239,7 +257,7 @@ internal sealed class GameModeAgent : IDisposable
         var restored = 0;
         foreach (var d in _demoted)
         {
-            if (Restore(d.Handle, d.OriginalPriority, d.EcoApplied, d.OriginalThrottling)) restored++;
+            if (Restore(d.Handle, d.OriginalPriority, d.EcoApplied, d.OriginalThrottling, d.OriginalMemoryPriority)) restored++;
             d.Handle.Dispose();
         }
         var count = _demoted.Count;
@@ -275,11 +293,15 @@ internal sealed class GameModeAgent : IDisposable
     }
 
     /// <summary>Restaura prioridade/EcoQoS só se o processo ainda estiver exatamente como o agente deixou.</summary>
-    private static bool Restore(SafeProcessHandle handle, uint originalPriority, bool ecoApplied, PROCESS_POWER_THROTTLING_STATE? originalThrottling)
+    private static bool Restore(SafeProcessHandle handle, uint originalPriority, bool ecoApplied,
+        PROCESS_POWER_THROTTLING_STATE? originalThrottling, uint? originalMemoryPriority)
     {
         var touched = false;
         if (GetPriorityClass(handle) == BELOW_NORMAL_PRIORITY_CLASS)
             touched = SetPriorityClass(handle, originalPriority);
+
+        if (originalMemoryPriority is { } memory && GetMemoryPriority(handle) == MEMORY_PRIORITY_LOW)
+            touched |= SetMemoryPriority(handle, memory);
 
         if (ecoApplied)
         {
@@ -304,7 +326,7 @@ internal sealed class GameModeAgent : IDisposable
         try
         {
             var entries = _demoted.Select(d => new DemotionJournalEntry(d.ProcessId, d.StartTicks, d.OriginalPriority, d.EcoApplied,
-                d.OriginalThrottling?.ControlMask, d.OriginalThrottling?.StateMask)).ToList();
+                d.OriginalThrottling?.ControlMask, d.OriginalThrottling?.StateMask, d.OriginalMemoryPriority)).ToList();
             AtomicFile.WriteJson(_journalPath, entries);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -344,7 +366,7 @@ internal sealed class GameModeAgent : IDisposable
                 PROCESS_POWER_THROTTLING_STATE? original = entry.OriginalControlMask is { } control && entry.OriginalStateMask is { } state
                     ? new PROCESS_POWER_THROTTLING_STATE { Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION, ControlMask = control, StateMask = state }
                     : null;
-                if (Restore(handle, entry.OriginalPriority, entry.EcoApplied, original)) restored++;
+                if (Restore(handle, entry.OriginalPriority, entry.EcoApplied, original, entry.OriginalMemoryPriority)) restored++;
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
             {

@@ -355,6 +355,7 @@
                         <TextBlock Text="{Binding FpsLineA}" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding FpsLineB}" TextWrapping="Wrap" Margin="0,4,0,0" />
                         <TextBlock Text="{Binding FpsVerdict}" TextWrapping="Wrap" Foreground="{StaticResource GreenBrush}" Margin="0,6,0,0" />
+                        <TextBlock Text="{Binding FpsAdvice}" TextWrapping="Wrap" Margin="0,6,0,0" />
                         <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                             <TextBlock Text="{Binding FpsStatus}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
                             <Button Style="{StaticResource TermButton}" Margin="10,0,0,0" Padding="6,1" Content="baixar" Command="{Binding OpenPresentMonPageCommand}" />

@@ -477,7 +477,7 @@ public static class Catalog
             Id = "security.hvci",
             Title = "Integridade de memória (HVCI) desligada",
             Area = Area.Security,
-            Description = "Desliga a integridade de memória do Isolamento de Núcleo. Costuma render 5 a 10% de FPS, porque o hypervisor deixa de checar cada driver carregado no kernel.",
+            Description = "Desliga a integridade de memória do Isolamento de Núcleo. Rende cerca de 5% de FPS na média e até 10% em alguns jogos quando a CPU é o limite; com a placa de vídeo no limite, quase nada. O hypervisor deixa de checar cada driver carregado no kernel.",
             Risk = Risk.High,
             Profiles = Profiles.None,
             OptIn = true,
