@@ -45,7 +45,8 @@ public class CatalogTests
     {
         string[] banned = ["Win32PrioritySeparation", "NetworkThrottlingIndex", "SystemResponsiveness", "SvcHostSplitThresholdInKB",
             "DisableAntiSpyware", "NoAutoUpdate", "GlobalTimerResolutionRequests"];
-        var names = Catalog.All.SelectMany(t => t.Actions).Select(a => a.Target.Name);
+        // gaming.mmcss-10 é teste A/B pedido pelo usuário: existe na lista, mas nunca vem marcado (ver V13Tests).
+        var names = Catalog.All.Where(t => t.Id != "gaming.mmcss-10").SelectMany(t => t.Actions).Select(a => a.Target.Name);
         Assert.DoesNotContain(names, n => banned.Contains(n, StringComparer.OrdinalIgnoreCase));
     }
 
@@ -60,7 +61,7 @@ public class CatalogTests
     public void Ultra_covers_the_whole_m1_catalog()
     {
         // Tudo que não é opt-in de segurança entra no Game Ultra.
-        string[] labOnly = ["gaming.mpo-off"]; // testes A/B: só manuais, por definição
+        string[] labOnly = ["gaming.mpo-off", "gaming.mmcss-10", "power.leve-plan"]; // testes A/B: só manuais, por definição
         Assert.All(Catalog.All.Where(t => !t.OptIn && !labOnly.Contains(t.Id)), t => Assert.True(t.Profiles.HasFlag(Profiles.Ultra), t.Id));
         Assert.True(Catalog.All.Count >= 30);
     }

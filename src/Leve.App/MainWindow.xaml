@@ -1,7 +1,7 @@
 <Window x:Class="Leve.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="LeveOPT" Width="1120" Height="740" MinWidth="880" MinHeight="580"
+        Title="LeveOPT" Width="1120" Height="740" MinWidth="1000" MinHeight="580"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource BgBrush}" Foreground="{StaticResource FgBrush}"
         FontFamily="{StaticResource Mono}" FontSize="13"
@@ -151,7 +151,7 @@
                         <TextBlock Text="●" Foreground="{StaticResource GreenBrush}" />
                         <TextBlock Text=" leve" Foreground="{StaticResource BrightBrush}" />
                         <TextBlock Text="opt" Foreground="{StaticResource GreenBrush}" />
-                        <TextBlock Text=" v1.2 · by boer_eAI" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Text=" v1.3 · by boer_eAI" Foreground="{StaticResource MutedBrush}" />
                         <TextBlock Text="   perfil: " Foreground="{StaticResource MutedBrush}" />
                         <TextBlock Text="{Binding ProfileLabel}" Foreground="{StaticResource BrightBrush}" />
                     </StackPanel>
@@ -229,31 +229,41 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <RadioButton Style="{StaticResource ProfileRadio}" GroupName="profile" IsChecked="{Binding IsUltra, Mode=TwoWay}" Margin="0,0,8,0">
+                        <RadioButton Style="{StaticResource ProfileRadio}" GroupName="profile" IsChecked="{Binding IsGame, Mode=TwoWay}" Margin="0,0,8,0"
+                                     ToolTip="só ajustes de jogo de risco baixo: não remove apps, não para serviços e não troca o plano de energia">
+                            <StackPanel>
+                                <TextBlock Text="Modo Gaming" Foreground="{StaticResource GreenBrush}" />
+                                <TextBlock Foreground="{StaticResource MutedBrush}">
+                                    <Run Text="só jogo · " /><Run Text="{Binding GameCount, Mode=OneWay}" /><Run Text=" ajustes" />
+                                </TextBlock>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton Grid.Column="1" Style="{StaticResource ProfileRadio}" GroupName="profile" IsChecked="{Binding IsUltra, Mode=TwoWay}" Margin="0,0,8,0">
                             <StackPanel>
                                 <TextBlock Text="Game Ultra" Foreground="{StaticResource GreenBrush}" />
                                 <TextBlock Foreground="{StaticResource MutedBrush}">
-                                    <Run Text="tudo marcado · " /><Run Text="{Binding UltraCount, Mode=OneWay}" /><Run Text=" ajustes" />
+                                    <Run Text="tudo · " /><Run Text="{Binding UltraCount, Mode=OneWay}" /><Run Text=" ajustes" />
                                 </TextBlock>
                             </StackPanel>
                         </RadioButton>
-                        <RadioButton Grid.Column="1" Style="{StaticResource ProfileRadio}" GroupName="profile" IsChecked="{Binding IsDev, Mode=TwoWay}" Margin="0,0,8,0">
+                        <RadioButton Grid.Column="2" Style="{StaticResource ProfileRadio}" GroupName="profile" IsChecked="{Binding IsDev, Mode=TwoWay}" Margin="0,0,8,0">
                             <StackPanel>
                                 <TextBlock Text="Gamer + Dev" Foreground="{StaticResource BrightBrush}" />
                                 <TextBlock Foreground="{StaticResource MutedBrush}">
-                                    <Run Text="mantém busca/spooler · " /><Run Text="{Binding DevCount, Mode=OneWay}" />
+                                    <Run Text="para trabalho · " /><Run Text="{Binding DevCount, Mode=OneWay}" />
                                 </TextBlock>
                             </StackPanel>
                         </RadioButton>
-                        <RadioButton Grid.Column="2" Style="{StaticResource ProfileRadio}" GroupName="profile" IsChecked="{Binding IsManual, Mode=TwoWay}" Margin="0,0,8,0">
+                        <RadioButton Grid.Column="3" Style="{StaticResource ProfileRadio}" GroupName="profile" IsChecked="{Binding IsManual, Mode=TwoWay}" Margin="0,0,8,0">
                             <StackPanel>
                                 <TextBlock Text="Manual" Foreground="{StaticResource BrightBrush}" />
-                                <TextBlock Text="você escolhe um a um" Foreground="{StaticResource MutedBrush}" />
+                                <TextBlock Text="um a um" Foreground="{StaticResource MutedBrush}" />
                             </StackPanel>
                         </RadioButton>
-                        <Button Grid.Column="3" Style="{StaticResource PrimaryButton}" Padding="16,6" Command="{Binding UltraNowCommand}"
+                        <Button Grid.Column="4" Style="{StaticResource PrimaryButton}" Padding="16,6" Command="{Binding UltraNowCommand}"
                                 ToolTip="seleciona o Game Ultra e abre a confirmação">
                             <StackPanel>
                                 <TextBlock Text="⚡ GAME ULTRA" />
@@ -295,8 +305,9 @@
                              Visibility="{Binding ShowSnapshots, Converter={StaticResource BoolToVis}}" />
 
                     <!-- Diagnóstico (v1.2): uma linha por item; "corrigir" só onde o Leve consegue resolver sozinho. -->
-                    <ItemsControl Grid.Row="1" Grid.RowSpan="3" Margin="0,12,0,0" ItemsSource="{Binding DiagnosticItems}"
+                    <ScrollViewer Grid.Row="1" Grid.RowSpan="3" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto"
                                   Visibility="{Binding ShowDiagnostics, Converter={StaticResource BoolToVis}}">
+                    <ItemsControl Margin="0,0,10,0" ItemsSource="{Binding DiagnosticItems}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Grid Margin="0,0,0,10">
@@ -311,7 +322,7 @@
                                         <TextBlock Text="{Binding Detail}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <Button Grid.Column="2" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" VerticalAlignment="Top"
-                                            Content="corrigir" CommandParameter="{Binding}"
+                                            Content="{Binding FixLabel}" CommandParameter="{Binding}"
                                             Command="{Binding DataContext.FixDiagnosticCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                             Visibility="{Binding CanFix, Converter={StaticResource BoolToVis}}" />
                                 </Grid>
@@ -326,6 +337,7 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    </ScrollViewer>
 
                     <!-- FPS: deliberadamente mínimo. Nada sobre o jogo; só o resultado no fim. -->
                     <StackPanel Grid.Row="1" Grid.RowSpan="3" Margin="0,12,0,0" Visibility="{Binding ShowFps, Converter={StaticResource BoolToVis}}">
@@ -340,9 +352,9 @@
                             <Button Style="{StaticResource TermButton}" Content="A  sem otimização" Command="{Binding CaptureACommand}" />
                             <Button Style="{StaticResource TermButton}" Margin="8,0,0,0" Content="B  com otimização" Command="{Binding CaptureBCommand}" />
                         </StackPanel>
-                        <TextBlock Text="{Binding FpsLineA}" />
-                        <TextBlock Text="{Binding FpsLineB}" />
-                        <TextBlock Text="{Binding FpsVerdict}" Foreground="{StaticResource GreenBrush}" Margin="0,6,0,0" />
+                        <TextBlock Text="{Binding FpsLineA}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding FpsLineB}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        <TextBlock Text="{Binding FpsVerdict}" TextWrapping="Wrap" Foreground="{StaticResource GreenBrush}" Margin="0,6,0,0" />
                         <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                             <TextBlock Text="{Binding FpsStatus}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
                             <Button Style="{StaticResource TermButton}" Margin="10,0,0,0" Padding="6,1" Content="baixar" Command="{Binding OpenPresentMonPageCommand}" />

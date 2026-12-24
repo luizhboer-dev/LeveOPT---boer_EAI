@@ -299,7 +299,7 @@ O agente não pode competir com o jogo. O desenho garante isso:
 | **Driver de vídeo antigo** | Alerta quando o driver tem mais de 6 meses. | escrito |
 | **Disco quase cheio** | Menos de 10% livre, com destaque se tiver jogos. | escrito |
 
-## 13. Proposta: modo Avançado (v1.3, a decidir)
+## 13. Proposta: modo Avançado (a decidir)
 
 Um modo separado, desligado por padrão, em que cada item exige **aprovação explícita do risco** e **medição A/B**. Entram só itens com **ganho real e risco real**:
 - desligar as mitigações Spectre/Meltdown;
@@ -310,3 +310,13 @@ Um modo separado, desligado por padrão, em que cada item exige **aprovação ex
 - desligar o Windows Update temporariamente durante o jogo.
 
 Placebo continua fora, mesmo no modo Avançado, porque não há ganho a aprovar: Win32PrioritySeparation, NetworkThrottlingIndex, Timer Resolution global, limpeza de RAM, limpador de Registro.
+
+## 14. v1.3: Modo Gaming e latência
+
+Decisões:
+- **Latência vale tanto quanto FPS.** Ajuste que pode piorá-la fica fora de todos os perfis e só entra como teste A/B.
+- **O plano Leve Ultimate saiu dos perfis** e não aparece em Ryzen X3D de dois chips, que depende do core parking.
+- **A auditoria do Registro só lê.** Voltar ao padrão é um clique do usuário e passa pelo snapshot.
+- **O diagnóstico não acusa o que não conseguiu ler.** Leitura que falha não gera alerta.
+- **Jogo com anti-cheat de kernel não é aberto com permissão de escrita** pelo agente.
+- O modo Avançado da seção 13 continua sem decisão.

@@ -139,7 +139,7 @@ public static class DynamicCatalog
                 Risk = kind == StartupClass.Unknown ? Risk.Medium : Risk.Low,
                 Profiles = kind switch
                 {
-                    StartupClass.Launcher => Profiles.All,
+                    StartupClass.Launcher => Profiles.All | Profiles.Game,
                     StartupClass.DevTool => Profiles.Ultra,
                     _ => Profiles.None,
                 },
@@ -194,7 +194,7 @@ public static class DynamicCatalog
                 Description = "Tarefa agendada que acorda em segundo plano para buscar atualização. O app continua se atualizando quando você abre.",
                 Impact = Impact.Lows,
                 Gain = "nada acordando para baixar no meio da partida",
-                Profiles = Profiles.All,
+                Profiles = Profiles.All | Profiles.Game,
                 Actions = [new SetValue(Target.ScheduledTask(path), StateValue.TaskState(false))],
             });
         }

@@ -53,6 +53,7 @@ public partial class App : Application
         };
 
         var catalog = Catalog.All.Concat(startupTweaks).Concat(updaterTweaks).Concat(HardwareCatalog.NetworkPowerSaving(adapters));
+        if (WindowsSystemAccess.ActiveScheme() is { } scheme && HardwareCatalog.UsbAndPcie(scheme) is { } usbAndPcie) catalog = catalog.Append(usbAndPcie);
         if (gpuPerGame is not null) catalog = catalog.Append(gpuPerGame);
         // Exclusão do Defender só faz sentido com o Defender ativo (com outro antivírus, configure nele).
         if (gameLibraries is not null && facts.DefenderActive) catalog = catalog.Append(gameLibraries);
@@ -119,10 +120,21 @@ public partial class App : Application
                     gpuName,
                     DiagnosticScanner.Drives(libraryFolders),
                     facts.IsLaptop,
-                    DateTime.Now);
+                    DateTime.Now)
+                {
+                    Cpu = HardwareScanner.Try(CpuScanner.Read),
+                    GpuBars = HardwareScanner.Try(GpuBarScanner.Scan) ?? [],
+                    Ram = HardwareScanner.Try(HardwareScanner.Ram),
+                    Stability = HardwareScanner.Try(HardwareScanner.Stability),
+                    ActivePowerScheme = WindowsSystemAccess.ActiveScheme(),
+                    SecureBoot = HardwareScanner.SecureBoot(),
+                    Tpm2 = HardwareScanner.Tpm2(),
+                    Registry = RegistryAudit.Scan(access),
+                };
             },
             Path.Combine(dataDir, "display-trial.txt"),
-            (device, hz) => access.Write(Target.Display(device), StateValue.DWord(hz))));
+            (device, hz) => access.Write(Target.Display(device), StateValue.DWord(hz))),
+            RestorePoint.Ensure);
 
         var window = new MainWindow { DataContext = viewModel };
         MainWindow = window;
@@ -140,7 +152,7 @@ public partial class App : Application
         catch (IOException)
         {
         }
-        MessageBox.Show(args.Exception.Message, "Leve — erro inesperado", MessageBoxButton.OK, MessageBoxImage.Error);
+        MessageBox.Show(args.Exception.Message, "Leve: erro inesperado", MessageBoxButton.OK, MessageBoxImage.Error);
         args.Handled = true;
     }
 

@@ -55,13 +55,17 @@ public sealed class TweakItemVm : ObservableObject
     public string RiskLabel => Labels.Risk(Tweak.Risk);
     public string AreaLabel => Labels.Area(Tweak.Area);
 
-    public string ProfilesLabel => Tweak.Profiles switch
+    public string ProfilesLabel
     {
-        Profiles.All => "Ultra + Dev",
-        Profiles.Ultra => "só Ultra",
-        Profiles.Dev => "só Dev",
-        _ => "manual",
-    };
+        get
+        {
+            var names = new List<string>();
+            if (Tweak.Profiles.HasFlag(Profiles.Game)) names.Add("Gaming");
+            if (Tweak.Profiles.HasFlag(Profiles.Ultra)) names.Add("Ultra");
+            if (Tweak.Profiles.HasFlag(Profiles.Dev)) names.Add("Dev");
+            return names.Count switch { 0 => "manual", 1 => "só " + names[0], _ => string.Join(" + ", names) };
+        }
+    }
 
     public string MetaLine =>
         $"{AreaLabel} · risco {RiskLabel} · {ProfilesLabel} · efeito: {Labels.Restart(Tweak.Restart)}";
@@ -137,6 +141,9 @@ public sealed class DiagnosticItemVm(DiagnosticItem item)
         _ => "·",
     };
     public bool CanFix => Item.FixTweakId is not null;
+
+    /// <summary>Valor só diferente do padrão pode ter sido escolha do usuário: o botão não chama isso de erro.</summary>
+    public string FixLabel => Level == DiagnosticLevel.Warn ? "corrigir" : "voltar ao padrão";
 }
 
 public sealed class SnapshotVm(Snapshot snapshot)

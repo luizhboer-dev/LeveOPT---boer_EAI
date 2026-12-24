@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/leveopt-logo.svg" alt="LeveOPT — by boer_eAI" width="720"></p>
 
-# LeveOPT 1.2
+# LeveOPT 1.3
 
 Otimizador de Windows 11 focado em jogos, por **boer_eAI**. Ele é reversível, mostra o que mudou e mede o resultado.
 
@@ -9,6 +9,32 @@ Otimizador de Windows 11 focado em jogos, por **boer_eAI**. Ele é reversível, 
 **Licença:** nenhuma, ou seja, todos os direitos reservados. O código está público para leitura. Copiar, redistribuir ou publicar versões modificadas exige autorização do autor.
 
 Otimizador de Windows 11 focado em desempenho para jogos. Tem um botão **Game Ultra**, que aplica tudo de uma vez, e um **snapshot** que permite desfazer o lote inteiro. O plano completo está em [PLANO-LEVE-1.0.md](PLANO-LEVE-1.0.md).
+
+## v1.3: Modo Gaming, latência e diagnóstico
+
+- **Perfil Modo Gaming**: só ajustes de jogo de risco baixo (Modo de Jogo, gravação em segundo plano, janela otimizada, VRR, mouse sem aceleração, teclas de aderência, navegador e launchers em segundo plano, USB e PCI Express sem economia, agente). Não remove apps, não para serviços e não troca o plano de energia.
+- **O que pode piorar a latência não vem marcado em nenhum perfil** e o "marcar todos" também não liga: plano Leve Ultimate, reserva de CPU do multimídia em 10% e MPO. São testes A/B, um por vez.
+- **Ryzen X3D de dois chips** (7900X3D, 7950X3D, 9900X3D, 9950X3D): o plano Leve Ultimate não aparece mais, porque ele impede o Windows de estacionar o chip sem cache 3D. O diagnóstico oferece voltar ao Equilibrado.
+- **`> fps` mede latência**: mostra a latência até a tela, a do mouse até a tela quando houver, e o que limita o FPS (CPU ou placa de vídeo). Se a latência subir além do ruído, o veredito é "piorou", mesmo com mais FPS.
+- **`> diagnóstico`** ganhou:
+  - quedas em 30 dias (desligamento inesperado, tela azul, erro de hardware, driver de vídeo);
+  - SMT/Hyper-Threading desligado na BIOS;
+  - Resizable BAR lido pelo gerenciador de dispositivos do Windows, inclusive as janelas acima de 4 GB. Quando não dá para confirmar, o Leve diz "não confirmado";
+  - RAM livre e quem mais usa, Secure Boot e TPM 2.0;
+  - auditoria do Registro: 14 pontos que outros otimizadores mexem, com botão para voltar ao padrão do Windows (com desfazer).
+- **Jogos da Battle.net** (Call of Duty/Warzone, Diablo, Overwatch) agora ativam o Modo Jogo dinâmico.
+- **Jogos com anti-cheat de kernel** (Call of Duty, Battlefield, Valorant e outros) não têm mais a prioridade alterada pelo agente; só o que roda em volta deles é rebaixado.
+- **Ponto de restauração do Windows** antes de aplicar um perfil. Se o Windows não criar, o Leve avisa e segue com o snapshot próprio.
+
+### O que ficou de fora de propósito
+
+| Ajuste popular | Por que não |
+|---|---|
+| SystemResponsiveness em 0 | O Windows [só aceita de 10 a 100](https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service) e usa 20 no lugar. |
+| "GPU Priority" em Tasks\Games | A mesma página da Microsoft diz que o valor ainda não é usado. |
+| NetworkThrottlingIndex, Win32PrioritySeparation, Timer Resolution, fila do mouse | Sem medição conhecida que mostre ganho em jogos. |
+| Prioridade alta do jogo pelo Registro (IFEO) | Pode tirar CPU do áudio, do mouse e do anti-cheat. |
+| Desligar Secure Boot ou TPM | Call of Duty e Battlefield 6 exigem os dois. |
 
 ## v1.2: diagnóstico e etiquetas de impacto
 
@@ -29,11 +55,11 @@ Otimizador de Windows 11 focado em desempenho para jogos. Tem um botão **Game U
 2. (Opcional) Coloque o `PresentMon-2.x.y-x64.exe` em `packaging\tools\` para ele entrar no instalador.
 3. Na pasta `leve-next`, rode o script abaixo. Ele testa, publica, gera o Setup e calcula o SHA-256:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File packaging\build-installer.ps1 -Version 1.1.0
+   powershell -ExecutionPolicy Bypass -File packaging\build-installer.ps1 -Version 1.3.0
    ```
 4. Saída em `packaging\out\`:
-   - `Leve-Setup-1.1.0.exe`;
-   - `Leve-Setup-1.1.0.sha256.txt`, para mandar por um canal diferente do instalador.
+   - `Leve-Setup-1.3.0.exe`;
+   - `Leve-Setup-1.3.0.sha256.txt`, para mandar por um canal diferente do instalador.
 
 **O que o instalador faz:**
 - instala em `C:\Program Files\Leve`, pasta protegida;
@@ -49,7 +75,7 @@ Otimizador de Windows 11 focado em desempenho para jogos. Tem um botão **Game U
 
 O `Leve.Agent.exe` fica ao lado do `Leve.exe` e liga com o ajuste **"Modo Jogo dinâmico (agente)"** em `> gaming`. O ajuste vem marcado no Ultra e no Dev e tem desfazer.
 
-- **O jogo em primeiro plano** (qualquer exe dentro das bibliotecas da Steam, Epic, Xbox, EA, Ubisoft, GOG ou Riot) vai para prioridade **acima do normal**.
+- **O jogo em primeiro plano** (qualquer exe dentro das bibliotecas da Steam, Epic, Battle.net, Xbox, EA, Ubisoft, GOG ou Riot) vai para prioridade **acima do normal**, exceto os que têm anti-cheat de kernel.
 - **Pesados** (navegadores, launchers, OneDrive e Google Drive, VS Code, Obsidian) vão para **abaixo do normal + EcoQoS**.
 - **Comunicação e música** (Discord, Teams, Spotify) **ficam intocados**: rebaixá-los com a CPU cheia faria a voz picotar.
 - **A troca entre jogos é automática**: se o launcher (REDprelauncher, League Client…) passar o foco para o jogo, o agente muda de alvo.
@@ -96,7 +122,7 @@ dotnet publish src/Leve.Agent/Leve.Agent.csproj -c Release -o publish
   - Antivírus, anti-cheat, drivers e periféricos ficam protegidos e nem aparecem.
 - **Updaters de terceiros** (Google, Edge, Adobe, Opera, Brave e outros): as tarefas agendadas que acordam em segundo plano são desligadas.
 - **Energia**:
-  - Plano *Leve Ultimate*. Na tomada: CPU mínima 100%, sem core parking, USB e PCIe sem economia. Os C-states continuam ligados.
+  - Plano *Leve Ultimate* (desde a v1.3, só como teste A/B). Na tomada: CPU mínima 100%, sem core parking, USB e PCIe sem economia. Os C-states continuam ligados.
   - Hibernação e Inicialização Rápida desligadas (só em desktop).
 - **Serviços parados na hora**: o ganho de RAM aparece sem reiniciar.
 - **Limpeza de disco**: tela própria em `> limpeza`, com o tamanho de cada item.
@@ -108,7 +134,8 @@ dotnet publish src/Leve.Agent/Leve.Agent.csproj -c Release -o publish
 
 - **35 ajustes** em 5 módulos: privacidade, processos de fundo, serviços, gaming e visual. O catálogo fica em `src/Leve.Core/Catalog.cs`.
 - **Perfis**:
-  - *Game Ultra*: tudo marcado, e é o padrão ao abrir.
+  - *Modo Gaming* (v1.3): só ajustes de jogo de risco baixo.
+  - *Game Ultra*: tudo marcado, menos os testes A/B; é o padrão ao abrir.
   - *Gamer + Dev*: mantém o indexador, o spooler e o visual.
   - *Manual*: você marca item a item.
 - **Aplicar tudo**: o botão `⚡ GAME ULTRA` ou `enter` abre uma confirmação com o resumo real do que vai mudar. O resumo é calculado lendo o estado atual da máquina.
@@ -155,6 +182,8 @@ O resultado é `publish\Leve.exe`, um arquivo único que pede UAC ao abrir.
 
 ## Estado desta entrega
 
-Este código foi escrito sem compilar: o ambiente onde ele foi gerado não tinha o .NET SDK. Uma revisão independente fez o papel de compilador e encontrou um erro de build (NETSDK1135), além de oito bugs de lógica. Todos foram corrigidos e cobertos por `EngineRegressionTests`. Mesmo assim, o primeiro `dotnet build` no Windows ainda pode acusar algum erro pequeno, e os testes do Core ainda não rodaram.
+- Compila sem erros nem avisos com o SDK 10.0.402, e os testes do Core passam.
+- A tela, aplicar, desfazer e corrigir pelo diagnóstico foram conferidos no Wine, um emulador de Windows no Linux.
+- **Ainda não rodou num Windows 11 de verdade.** Faltam conferir lá: ponto de restauração, energia de USB e PCI Express, leitura do Resizable BAR, SMT, log de quedas, agente em jogo e captura com o PresentMon.
 
 Antes de usar no PC principal, teste numa VM ou num PC secundário. O snapshot desfaz os ajustes do Leve, mas não substitui um ponto de restauração.

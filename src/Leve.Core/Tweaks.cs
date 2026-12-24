@@ -7,6 +7,9 @@ public enum Profiles
     Ultra = 1,
     Dev = 2,
     All = Ultra | Dev,
+
+    /// <summary>Modo Gaming: só ajustes de jogo de risco baixo. Não remove apps nem mexe em serviços.</summary>
+    Game = 4,
 }
 
 public enum Risk { Low, Medium, High }
@@ -51,6 +54,12 @@ public sealed record SystemFacts
 
     /// <summary>Duas GPUs (integrada + dedicada), típico de notebook gamer.</summary>
     public bool HasHybridGpu { get; init; }
+
+    /// <summary>
+    /// Ryzen X3D de dois chips (7900X3D, 7950X3D, 9900X3D, 9950X3D): o Windows estaciona o chip sem cache 3D durante o jogo.
+    /// Plano de energia que proíbe estacionar núcleos quebra esse mecanismo.
+    /// </summary>
+    public bool IsDualCcdX3D { get; init; }
 
     /// <summary>O Microsoft Defender é o antivírus ativo (com outro antivírus, exclusões do Defender não têm efeito).</summary>
     public bool DefenderActive { get; init; }

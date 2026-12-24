@@ -163,8 +163,10 @@ internal sealed class GameModeAgent : IDisposable
         _gameName = GameRules.FileName(path);
 
         // Ajuste do jogo com um handle de curta duração: acima do normal (nunca alta/tempo real) e sem EcoQoS.
-        using (var set = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_INFORMATION, false, pid))
+        // Jogo com anti-cheat de kernel não é tocado: só o que roda em volta dele é rebaixado.
+        if (!GameRules.IsHandsOff(_gameName))
         {
+            using var set = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_INFORMATION, false, pid);
             if (!set.IsInvalid)
             {
                 var original = GetPriorityClass(set);
@@ -244,8 +246,9 @@ internal sealed class GameModeAgent : IDisposable
         _demoted.Clear();
         DeleteJournal();
 
-        using (var set = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_INFORMATION, false, _gamePid))
+        if (_gameOriginalPriority != 0 || _gameQosApplied)
         {
+            using var set = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_INFORMATION, false, _gamePid);
             if (!set.IsInvalid)
             {
                 // Só desfaz o que nós mesmos fizemos, e só se o jogo ainda estiver como deixamos.

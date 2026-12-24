@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Leve.Core;
@@ -81,8 +82,42 @@ public sealed partial class WindowsSystemAccess
         ("0012ee47-9041-4b5d-9b77-535fba8b1442", "6738e2c4-e8a5-4a42-b16a-e040e769756e", 0, 600),   // desligar disco (s)
     ];
 
+    /// <summary>Plano de energia em uso, ou null se o Windows não informar.</summary>
+    public static string? ActiveScheme()
+    {
+        try { return ReadPower(LevePlan.ActiveSchemeSetting).Data; }
+        catch (InvalidOperationException) { return null; }
+    }
+
+    /// <summary>Opção de um plano de energia, na tomada. Missing quando este PC não tem a opção (ex.: sem PCIe ASPM).</summary>
+    private static StateValue ReadPowerIndex(PowerIndex index)
+    {
+        const uint fileNotFound = 2;
+        var result = Native.PowerReadACValueIndex(IntPtr.Zero, index.Scheme, index.Subgroup, index.Setting, out var value);
+        return result switch
+        {
+            0 => StateValue.DWord(value),
+            fileNotFound => StateValue.Missing,
+            _ => throw new InvalidOperationException($"PowerReadACValueIndex falhou ({result})"),
+        };
+    }
+
+    private static void WritePowerIndex(PowerIndex index, StateValue value)
+    {
+        if (value.Kind != ValueKind.DWord) throw new NotSupportedException($"{value.Kind} não é valor de energia");
+        var result = Native.PowerWriteACValueIndex(IntPtr.Zero, index.Scheme, index.Subgroup, index.Setting,
+            uint.Parse(value.Data!, CultureInfo.InvariantCulture));
+        if (result != 0) throw new InvalidOperationException($"PowerWriteACValueIndex falhou ({result})");
+
+        // O Windows só relê os valores ao ativar o plano. Se outro plano estiver em uso, ele continua em uso.
+        if (Guid.TryParse(ActiveScheme(), out var active) && active == index.Scheme
+            && Native.PowerSetActiveScheme(IntPtr.Zero, index.Scheme) is not 0 and var error)
+            throw new InvalidOperationException($"PowerSetActiveScheme falhou ({error})");
+    }
+
     private static StateValue ReadPower(string setting)
     {
+        if (PowerIndex.TryParse(setting, out var index)) return ReadPowerIndex(index);
         switch (setting)
         {
             case LevePlan.ActiveSchemeSetting:
@@ -112,6 +147,11 @@ public sealed partial class WindowsSystemAccess
 
     private static void WritePower(string setting, StateValue value)
     {
+        if (PowerIndex.TryParse(setting, out var index))
+        {
+            WritePowerIndex(index, value);
+            return;
+        }
         switch (setting)
         {
             case LevePlan.ActiveSchemeSetting:

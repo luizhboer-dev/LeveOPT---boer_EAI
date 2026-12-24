@@ -71,6 +71,7 @@ public static class FactsProvider
         HvciConfigured = Safe(IsHvciConfigured, fallback: false),
         DefenderActive = Safe(IsDefenderRunning, fallback: false),
         HasHybridGpu = Safe(GpuScanner.HasHybridGpu, fallback: false),
+        IsDualCcdX3D = Safe(() => CpuRules.IsDualCcdX3D(CpuScanner.Name() ?? string.Empty), fallback: false),
     };
 
     private static bool IsHvciConfigured()
